@@ -726,6 +726,9 @@ different kind of evidence: the object's boundary rather than its appearance.
 
 ## 9. Source code
 
+The complete implementation is available at
+**https://github.com/asap-alpha/Coins_segmentation**
+
 | file | contents |
 |---|---|
 | `src/common.py` | dataset access, preprocessing, representations, morphology, visualisation |
