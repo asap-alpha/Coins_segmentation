@@ -1,0 +1,50 @@
+original,group,surface,filename,note,expected_count,touching
+IMG_8687.jpeg,G_background,white_leather,G_white_leather_8687.jpeg,"soft shadow, coin small in frame",1,no
+IMG_8688.jpeg,G_background,white_leather,G_white_leather_8688.jpeg,soft shadow,1,no
+IMG_8689.jpeg,B_baseline,white_leather,B_white_leather_8689.jpeg,"closer, fairly even",1,no
+IMG_8690.jpeg,B_baseline,white_leather,B_white_leather_8690.jpeg,"closer, fairly even",1,no
+IMG_8691.jpeg,G_background,blue_plastic,G_blue_plastic_8691.jpeg,"scratched blue, cool cast",1,no
+IMG_8692.jpeg,G_background,blue_plastic,G_blue_plastic_8692.jpeg,blue with cast shadow,1,no
+IMG_8693.jpeg,G_background,white_plaster,G_white_plaster_8693.jpeg,"textured wall, coin near boundary",1,no
+IMG_8694.jpeg,G_background,white_plaster,G_white_plaster_8694.jpeg,"textured wall, coin near boundary",1,no
+IMG_8695.jpeg,B_baseline,white_plaster,B_white_plaster_8695.jpeg,"close, well lit, high detail",1,no
+IMG_8696.jpeg,G_background,grey_smooth,G_grey_smooth_8696.jpeg,soft shadow,1,no
+IMG_8697.jpeg,B_baseline,grey_smooth,B_grey_smooth_8697.jpeg,"close, clean, even",1,no
+IMG_8698.jpeg,N_noise,grey_smooth,N_grey_smooth_8698.jpeg,COIN CUT AT FRAME EDGE - failure case,1,no
+IMG_8699.jpeg,N_noise,grey_smooth,N_grey_smooth_8699.jpeg,COIN AT FRAME EDGE - failure case,1,no
+IMG_8700.jpeg,G_background,patterned_fabric,G_patterned_fabric_8700.jpeg,maroon/white stripes - hardest background,1,no
+IMG_8702.jpeg,G_background,dark_desk,G_dark_desk_8702.jpeg,"dark surface, cast shadow",1,no
+IMG_8703.jpeg,G_background,dark_desk,G_dark_desk_8703.jpeg,"dark, specular highlight",1,no
+IMG_8704.jpeg,G_background,dark_board,G_dark_board_8704.jpeg,"tilted, cluttered frame edges",1,no
+IMG_8705.jpeg,G_background,dark_board,G_dark_board_8705.jpeg,"tilted, cluttered frame edges",1,no
+IMG_8706.jpeg,G_background,pale_wood,G_pale_wood_8706.jpeg,"tilted, coin near top edge",1,no
+IMG_8707.jpeg,I_illumination,cream_surface,I_cream_surface_8707.jpeg,DIAGONAL SHADOW BOUNDARY - key illumination case,1,no
+IMG_8708.jpeg,I_illumination,cream_surface,I_cream_surface_8708.jpeg,DIAGONAL SHADOW BOUNDARY - key illumination case,1,no
+IMG_8709.jpeg,G_background,pale_wood,G_pale_wood_8709.jpeg,"warm light, wood grain",1,no
+IMG_8710.jpeg,G_background,pale_wood,G_pale_wood_8710.jpeg,"wood grain, coin small",1,no
+IMG_8711.jpeg,I_illumination,stained_wood,I_stained_wood_8711.jpeg,"warm dim light, stained surface",1,no
+IMG_8712.jpeg,I_illumination,pale_wood,I_pale_wood_8712.jpeg,dim,1,no
+IMG_8713.jpeg,I_illumination,pale_wood,I_pale_wood_8713.jpeg,"dim, warm",1,no
+IMG_8714.jpeg,I_illumination,pale_wood,I_pale_wood_8714.jpeg,"dim, coin small",1,no
+IMG_8715.jpeg,N_noise,pale_wood,N_pale_wood_8715.jpeg,dim + COIN AT FRAME EDGE,1,no
+IMG_8716.jpeg,N_noise,pale_wood,N_pale_wood_8716.jpeg,"dim, blurred, COIN CUT AT EDGE",1,no
+IMG_8717.jpeg,G_background,dark_desk,G_dark_desk_8717.jpeg,"1 cedi, strong highlight",1,no
+IMG_8718.jpeg,G_background,dark_desk,G_dark_desk_8718.jpeg,"1 cedi, cast shadow",1,no
+IMG_8719.jpeg,S_size_variation,dark_desk,S_dark_desk_8719.jpeg,SMALL SILVER COIN - different denomination,1,no
+IMG_8720.jpeg,S_size_variation,dark_desk,S_dark_desk_8720.jpeg,SMALL SILVER COIN,1,no
+IMG_8721.jpeg,S_size_variation,dark_desk,S_dark_desk_8721.jpeg,SMALL SILVER COIN,1,no
+IMG_8722.jpeg,S_size_variation,dark_desk,S_dark_desk_8722.jpeg,SMALL SILVER COIN - finger in frame,1,no
+IMG_8723.jpeg,S_size_variation,dark_desk,S_dark_desk_8723.jpeg,SMALLEST SILVER COIN,1,no
+IMG_8724.jpeg,S_size_variation,dark_desk,S_dark_desk_8724.jpeg,"SMALL SILVER COIN, dark",1,no
+Video_of_coins.MOV#frame75,C_count,lined_paper,V_count_1coin_silver_f0075.jpg,1 coin (silver) on lined paper,1,no
+Video_of_coins.MOV#frame82,C_count,lined_paper,V_count_1coin_bimetal_f0082.jpg,1 coin (1 cedi bimetallic),1,no
+Video_of_coins.MOV#frame191,B2_baseline_multi,lined_paper,V_single_silver_b_f0191.jpg,"1 coin, clean, even light",1,no
+Video_of_coins.MOV#frame255,C_count,lined_paper,V_count_2coins_f0255.jpg,"2 coins, SEPARATED (not touching) - count experiment",2,no
+Video_of_coins.MOV#frame285,T_touching,lined_paper,V_touch2_mixed_f0285.jpg,2 coins touching (1 cedi + silver),2,yes
+Video_of_coins.MOV#frame408,T_touching,lined_paper,V_touch3_a_f0408.jpg,"3 coins touching, triangle cluster",3,yes
+Video_of_coins.MOV#frame468,T_touching,lined_paper,V_touch3_b_f0468.jpg,"3 coins touching, tight cluster",3,yes
+Video_of_coins.MOV#frame599,B2_baseline_multi,lined_paper,V_five_separated_f0599.jpg,5 coins separated - MAIN multi-object frame,5,no
+Video_of_coins.MOV#frame624,T_touching,lined_paper,V_overlap2_a_f0624.jpg,2 coins OVERLAPPING,2,yes
+Video_of_coins.MOV#frame698,T_touching,lined_paper,V_overlap2_b_f0698.jpg,"2 coins overlapping, silver pair",2,yes
+Video_of_coins.MOV#frame713,C_count,lined_paper,V_count_3coins_f0713.jpg,2 coins TOUCHING (1 cedi + 50 pesewas) - label corrected after visual check,2,yes
+Video_of_coins.MOV#frame725,S_size_variation,lined_paper,V_five_row_sizes_f0725.jpg,"5 coins in a row, mixed denominations",5,no

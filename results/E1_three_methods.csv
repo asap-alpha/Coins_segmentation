@@ -1,0 +1,5 @@
+method,iou,precision,recall,f1,ms_mean,iou_noisy_sigma20,iou_drop_noise,iou_illumination_subset
+threshold_global,0.511,0.785,0.551,0.596,375.0,0.376,0.136,0.384
+threshold_adaptive,0.143,0.241,0.152,0.174,465.3,0.137,0.006,0.887
+region_growing,0.332,0.63,0.365,0.413,4464.0,0.199,0.133,0.38
+kmeans,0.446,0.643,0.537,0.532,1760.7,0.368,0.078,0.348

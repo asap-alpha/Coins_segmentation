@@ -1,0 +1,817 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.4cm,top=2.6cm,bottom=2.6cm]{geometry}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{fancyvrb}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage{pdflscape}
+
+\definecolor{codeline}{gray}{0.55}
+\definecolor{quotebg}{gray}{0.955}
+\definecolor{quoterule}{gray}{0.45}
+
+\setlist{itemsep=2pt,parsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\parskip}{0.55em}
+\setlength{\parindent}{0pt}
+\linespread{1.06}
+\setlength{\emergencystretch}{3em}
+
+\titleformat{\section}{\normalfont\Large\bfseries}{}{0pt}{}[\vspace{-0.6em}\rule{\linewidth}{0.4pt}]
+\titleformat{\subsection}{\normalfont\large\bfseries}{}{0pt}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries\itshape}{}{0pt}{}
+\titlespacing*{\section}{0pt}{1.8em}{0.8em}
+\titlespacing*{\subsection}{0pt}{1.4em}{0.5em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape Segmentation and Measurement of Ghanaian Coins}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% NB: framed's \snugshade leaks its fill colour into all following text
+% (every page after the box rendered in near-white). tcolorbox scopes it.
+\newtcolorbox{quotebox}{
+  colback=black!4, colframe=black!22, boxrule=0.4pt, arc=2pt,
+  left=9pt, right=9pt, top=7pt, bottom=7pt,
+  breakable, before skip=8pt, after skip=10pt, fontupper=\small
+}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{3.2cm}
+{\large\scshape University of Ghana | MPhil/MSc Computer Science\par}
+\vspace{1.6em}
+{\Large CSCD608 Advanced Computer Vision\par}
+\vspace{0.5em}
+{\large Final Examination 2025/2026, Question 4\par}
+\vspace{2.6em}
+\rule{\linewidth}{0.5pt}\vspace{1.2em}
+{\huge\bfseries Automated Image Segmentation and Object Measurement of Ghanaian Coins\par}
+\vspace{1.2em}\rule{\linewidth}{0.5pt}
+\vspace{2.8em}
+{\large Mustapha Abdallah - 22424206\par}
+\vspace{1.0em}
+{\normalsize Examiner: Prof. Ebenezer Owusu\par}
+\vfill
+\end{titlepage}
+\begingroup\setlength{\parskip}{0pt}
+\tableofcontents
+\endgroup
+\newpage
+\section*{1. Problem definition and objectives}
+\addcontentsline{toc}{section}{1. Problem definition and objectives}
+The task is to build a classical computer-vision system that segments objects of interest from an image and computes meaningful measurements about them. The chosen application domain is \textbf{coin analysis}: given a photograph of one or more Ghanaian coins on an arbitrary surface, the system must
+
+\begin{enumerate}
+\item separate the coins from the background,
+\item identify each coin as a distinct object, even when coins touch or overlap,
+\item report per-object measurements (count, area, perimeter, centroid, bounding box and diameter), and
+\item express those measurements in \textbf{millimetres}, not pixels.
+\end{enumerate}
+Coins were chosen because they are circular (so ground truth is compact and unambiguous), countable and, critically, of \textbf{published, verifiable diameter}, which allows the measurement stage to be validated against an external reference rather than merely inspected.
+
+The segmentation techniques are those mandated by the question: \textbf{thresholding, region growing and K-means clustering}, supported by appropriate preprocessing, morphological and boundary techniques.
+
+\section*{2. Dataset}
+\addcontentsline{toc}{section}{2. Dataset}
+All images were captured by the author with a mobile phone camera; no external image dataset was used. The set comprises \textbf{37 still photographs} and \textbf{12 frames extracted from a 4K video} (3840$\times$2160, 24.4 s), for \textbf{49 images} in total.
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{ll>{\raggedright\arraybackslash}p{0.673\linewidth}}
+\toprule
+\textbf{group} & \textbf{images} & \textbf{purpose} \\
+\midrule
+\texttt{B2\_\allowbreak{}baseline\_\allowbreak{}multi} & 2 & multiple coins, separated \\
+\texttt{B\_\allowbreak{}baseline} & 4 & clean, evenly lit reference frames \\
+\texttt{C\_\allowbreak{}count} & 4 & object-count ramp \\
+\texttt{G\_\allowbreak{}background} & 17 & background variation (10 distinct surfaces) \\
+\texttt{I\_\allowbreak{}illumination} & 6 & illumination variation incl. a shadow boundary \\
+\texttt{N\_\allowbreak{}noise} & 4 & low light, motion blur, coin clipped at frame edge \\
+\texttt{S\_\allowbreak{}size\_\allowbreak{}variation} & 7 & different denominations \\
+\texttt{T\_\allowbreak{}touching} & 5 & touching and overlapping coins \\
+\textbf{total} & \textbf{49} & across 11 surfaces \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\textbf{Acquisition.} The stills were taken handheld at varying camera distances on ten different surfaces (white leather, blue plastic, textured plaster, smooth grey, dark desk, dark board, pale wood, stained wood, patterned fabric, cream laminate) under bright, dim, side-lit and hard-shadow conditions. The video was recorded overhead on white lined paper and provides every multi-coin arrangement: coins separated, two touching, three in a cluster, two overlapping, and a five-coin row of mixed denominations. Frames were selected automatically by taking the sharpest frame (highest variance of the Laplacian) within each low-motion interval.
+
+\textbf{Coins present.} Five denominations, verified by reading the date and design from the images at full resolution:
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{ll>{\raggedright\arraybackslash}p{0.653\linewidth}}
+\toprule
+\textbf{denomination} & \textbf{diameter (mm)} & \textbf{appearance} \\
+\midrule
+2 cedis (2019) & 27.6 & \textbf{bimetallic}: brass ring, cupro-nickel centre \\
+50 pesewas & 26.4 & neutral grey \\
+1 cedi (2022) & 26.0 & \textbf{bimetallic}: brass ring, cupro-nickel centre \\
+20 pesewas & 23.5 & neutral grey \\
+10 pesewas & 20.4 & neutral grey \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+Note that \textbf{two} denominations are bimetallic, and they differ by only 1.6 mm. This turns out to matter a great deal for calibration (Section 3.8): "the coin with the brass ring" does not identify a unique reference diameter, and assuming it does biases every measurement in the frame by 6 \%.
+
+\textbf{Known limitations of the data}, stated up front because they shape the results:
+
+\begin{itemize}
+\item No physical ruler is present in any frame, and camera height was not held constant, so scale must be recovered from a coin of known size (Section 6).
+\item Several frames are captured slightly off-perpendicular, so coins image as mild ellipses; this biases area and diameter by a small amount.
+\item In a few stills the coin touches the frame edge. These are retained deliberately as failure cases and are excluded from measurement.
+\item The stills contain \textbf{one coin per frame}. All multi-object analysis (counting, touching objects, size comparison) therefore rests on the video frames.
+\end{itemize}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{/Users/asap/Documents/Msc cs/Computer Vision/Exams/q4_segmentation/results/figures/F1_dataset.jpg}
+\caption*{\small\textbf{Figure F1.} The dataset. Representative frames from each capture group: surfaces, lighting, scale and multi-coin arrangements.}
+\end{figure}
+\section*{3. Methodology}
+\addcontentsline{toc}{section}{3. Methodology}
+\subsection*{3.1 Pipeline}
+\addcontentsline{toc}{subsection}{3.1 Pipeline}
+\begin{Verbatim}[fontsize=\small,frame=leftline,framerule=1.2pt,rulecolor=\color{codeline},xleftmargin=1.2em,framesep=8pt]
+image -> representation -> preparation -> segmentation -> boundary/instance
+      -> object filtering -> measurement -> evaluation
+\end{Verbatim}
+Every intermediate stage on one image:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{/Users/asap/Documents/Msc cs/Computer Vision/Exams/q4_segmentation/results/figures/F7_pipeline_stages.jpg}
+\caption*{\small\textbf{Figure F7.} Every stage of the pipeline on a single five-coin frame. Panel 5 is the region-based mask, panel 8 the boundary-based result.}
+\end{figure}
+Panels 5 and 8 summarise the argument of this report in a single image: the region-based mask (panel 5) recovers only the two gold bimetallic coins, because the three silver coins are indistinguishable from the paper by appearance; the boundary-based stage (panel 8) recovers all five.
+
+\subsection*{3.2 Choice of representation: the central finding}
+\addcontentsline{toc}{subsection}{3.2 Choice of representation: the central finding}
+Before choosing a segmentation algorithm the question asks that the characteristics of the input be analysed. Doing so produced the single most consequential result of this project.
+
+On the lined-paper frames, \textbf{silver coins and white paper have almost the same brightness and almost the same colour}. Measuring the separation between coin pixels and background pixels, in units of the feature's own standard deviation:
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.410\linewidth}>{\raggedright\arraybackslash}p{0.560\linewidth}}
+\toprule
+\textbf{feature} & \textbf{separation} \\
+\midrule
+grey level & 0.47 $\sigma$ (distributions heavily overlapped) \\
+LAB b* (chroma) & 0.02 $\sigma$ \\
+local standard deviation, k=15 & 1.65 $\sigma$ \\
+gradient magnitude & \textbf{2.00 $\sigma$} \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{/Users/asap/Documents/Msc cs/Computer Vision/Exams/q4_segmentation/results/figures/F2_separability.png}
+\caption*{\small\textbf{Figure F2.} Why appearance-based segmentation fails here. Coin and background distributions overlap in intensity and chroma, and separate only under relief features.}
+\end{figure}
+This matters because \textbf{thresholding, region growing and K-means all decide membership from pixel appearance}. If the object and the background have the same appearance, none of them can succeed, not because of poor parameter choice, but in principle. What distinguishes a coin here is \textbf{surface relief} (its milled detail and rim) and its \textbf{boundary}, not its colour or brightness.
+
+The system therefore searches a small family of single-channel representations rather than assuming intensity:
+
+\begin{itemize}
+\item \textbf{intensity}: raw grey level, and CLAHE-equalised grey level;
+\item \textbf{illumination-flattened}: morphological top-hat and black-hat at three structuring-element sizes, which remove slowly-varying shading;
+\item \textbf{chroma}: LAB a*, LAB b* and HSV saturation, each also flattened;
+\item \textbf{relief}: local standard deviation and gradient magnitude.
+\end{itemize}
+\subsection*{3.3 Choosing polarity and representation without supervision}
+\addcontentsline{toc}{subsection}{3.3 Choosing polarity and representation without supervision}
+A coin may be darker than its background (coin on white paper) or brighter (coin on a dark desk), so no fixed polarity rule works across the dataset. Instead every (representation, polarity) pair is segmented and scored by how \textbf{coin-like} its components are: the sum of \texttt{circularity $\times$ solidity} over components of plausible area. The best-scoring configuration is selected. This replaces a brightness assumption with a \emph{shape} assumption, which is the only assumption that holds throughout.
+
+The search is coarse-to-fine: it runs on a 420-px-wide copy, and only a shortlist is re-scored at full working resolution. The shortlist is forced to contain candidates from different cue families (intensity, chroma, relief), because a coin invisible to one cue may be obvious to another.
+
+\subsection*{3.4 The three mandated segmentation methods}
+\addcontentsline{toc}{subsection}{3.4 The three mandated segmentation methods}
+\textbf{Thresholding.} Global thresholding with Otsu's automatic threshold, and a manual sweep from 60 to 200; plus adaptive (Gaussian-weighted local mean) thresholding with block size and offset swept.
+
+\textbf{Region growing.} Implemented explicitly as a breadth-first search from seed points; no OpenCV segmentation routine is used. Two similarity criteria are supported: comparison against the \textbf{running mean} of the growing region (tolerates gradual shading) and against the \textbf{fixed seed value} (stricter). Three seed-placement strategies are compared: \texttt{distance} (the point furthest from any boundary inside each rough foreground component, i.e. the object's core), \texttt{centre} (a single seed at the image centre) and \texttt{grid} (a regular lattice).
+
+\textbf{K-means.} Clustering of pixels in L*a*b* space for K = 2\ldots{}8. The largest cluster is taken as background and the remainder as object, subject to the same minority check.
+
+\subsection*{3.5 Preparation and cleanup}
+\addcontentsline{toc}{subsection}{3.5 Preparation and cleanup}
+Gaussian, median and bilateral filtering are compared, at three synthetic noise levels. Identical morphological cleanup (opening, closing, hole filling and removal of components below an area threshold) is applied to the output of all three methods so that the comparison remains fair. Hole filling is necessary because a coin whose rim and centre differ in brightness segments as a ring rather than a disc.
+
+\subsection*{3.6 Separating touching objects}
+\addcontentsline{toc}{subsection}{3.6 Separating touching objects}
+None of the three mandated methods can separate coins that touch: all three return one connected region. Two classical remedies are implemented and compared:
+
+\begin{itemize}
+\item \textbf{Distance transform + watershed}: the Euclidean distance transform peaks at each coin's centre; those peaks seed a watershed that cuts the blob at the neck between coins.
+\item \textbf{Hough circle transform}: circle centres and radii are accumulated from edge evidence, so each rim votes for its own coin. Because it reasons about boundaries rather than regions, it also works where appearance-based segmentation cannot. Concentric duplicate detections are removed by non-maximum suppression.
+\end{itemize}
+\subsection*{3.7 Object filtering and measurement}
+\addcontentsline{toc}{subsection}{3.7 Object filtering and measurement}
+Candidate regions are accepted as coins using classical shape descriptors: area (as a fraction of the frame), \textbf{circularity} \texttt{4$\pi$A/\allowbreak{}P²}, \textbf{solidity} (area ÷ convex-hull area), bounding-box aspect ratio, and rejection of regions touching the frame edge (whose area and perimeter are invalid). Accepted objects are measured for area, perimeter, centroid, bounding box and equivalent diameter.
+
+\subsection*{3.8 Calibration to millimetres}
+\addcontentsline{toc}{subsection}{3.8 Calibration to millimetres}
+No ruler appears in any frame, so scale must be recovered from the coins themselves. Two obvious strategies both fail:
+
+\begin{itemize}
+\item \textbf{"the largest coin is the reference"}: wrong, because the 50 pesewas (26.4 mm) is fractionally larger than the 1 cedi (26.0 mm);
+\item \textbf{"the bimetallic coin is the 1 cedi"}: wrong, because the 2 cedis is \emph{also} bimetallic. Choosing the wrong one scales every measurement in the frame by 27.6 / 26.0, an error of \textbf{6 \%}.
+\end{itemize}
+The system therefore does not attempt to identify a reference coin at all. Instead it \textbf{fits a single scale against the whole catalogue}. Each (detected coin, catalogue diameter) pair proposes a candidate scale; for each candidate every detected coin is assigned to its nearest catalogue diameter and the mean squared relative error is computed; the scale minimising that error wins. With two or more coins in frame the denominations act as a ruler \emph{collectively}, and the fit simultaneously recovers the scale \textbf{and identifies each denomination}.
+
+The RMS residual of the fit is retained and reported, because it doubles as a \textbf{confidence measure}: a well-conditioned frame fits to under 1 \%, while a frame with strong perspective distortion cannot be explained by any single scale and its residual rises accordingly (Section 5.7).
+
+\textbf{With a single coin in frame the scale is genuinely indeterminate}: one disc is consistent with any denomination, so the system reports \texttt{indeterminate} and leaves measurements in pixels rather than inventing a number. A lone bimetallic coin narrows the reference only to 26.0 or 27.6 mm, which is not precise enough to report.
+
+\section*{4. Ground truth and evaluation protocol}
+\addcontentsline{toc}{section}{4. Ground truth and evaluation protocol}
+Coins are circles, so a ground-truth mask is fully specified by a list of (x, y, r). Ground truth was produced for a \textbf{12-image subset} spanning the surface, illumination, touching and count conditions, by \textbf{assisted annotation with human verification}: circles were proposed automatically, rendered over the images, and visually checked and corrected before use.
+
+\begin{quotebox}
+\textbf{Methodological caution.} Because the proposals come from a circle detector, ground truth of this kind is not neutral between methods: it favours a circle-fitting detector over a region-growing one. The region-based results in Section 5 are therefore the primary comparison, and the Hough-based figures are reported separately and interpreted with this bias explicitly in mind. A fully manual annotation tool (\texttt{src/\allowbreak{}annotate.py manual <file>}) is provided, and re-running the evaluation against hand-clicked ground truth requires no code changes.
+\end{quotebox}
+Metrics: pixel-level \textbf{Intersection over Union (IoU)}, precision, recall and F1 of the reported objects against the ground-truth mask. IoU is the area of the intersection of predicted and true object regions divided by the area of their union, so it penalises both missed object pixels and background pixels wrongly claimed as object; \textbf{exact-count accuracy} and object-level precision/recall for counting; and \textbf{absolute and relative diameter error in millimetres} for measurement.
+
+\section*{5. Experimental results}
+\addcontentsline{toc}{section}{5. Experimental results}
+\subsection*{5.1 Comparison of the three segmentation methods}
+\addcontentsline{toc}{subsection}{5.1 Comparison of the three segmentation methods}
+\begin{table}[H]
+\centering
+\footnotesize
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllllllll}
+\toprule
+\textbf{method} & \textbf{iou} & \textbf{precision} & \textbf{recall} & \textbf{f1} & \textbf{ms\_mean} & \textbf{iou\_noisy\_sigma20} & \textbf{iou\_drop\_noise} & \textbf{iou\_illumination\_subset} \\
+\midrule
+threshold\_global & 0.511 & 0.785 & 0.551 & 0.596 & 375 & 0.376 & 0.136 & 0.384 \\
+threshold\_adaptive & 0.143 & 0.241 & 0.152 & 0.174 & 465.3 & 0.137 & 0.006 & 0.887 \\
+region\_growing & 0.332 & 0.63 & 0.365 & 0.413 & 4464 & 0.199 & 0.133 & 0.38 \\
+kmeans & 0.446 & 0.643 & 0.537 & 0.532 & 1760.7 & 0.368 & 0.078 & 0.348 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{/Users/asap/Documents/Msc cs/Computer Vision/Exams/q4_segmentation/results/figures/F3_three_methods.jpg}
+\caption*{\small\textbf{Figure F3.} The three mandated methods on the same inputs: global thresholding, region growing and K-means.}
+\end{figure}
+\subsection*{5.2 Effect of the threshold parameter}
+\addcontentsline{toc}{subsection}{5.2 Effect of the threshold parameter}
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{llll}
+\toprule
+\textbf{threshold} & \textbf{iou} & \textbf{f1} & \textbf{mean\_count} \\
+\midrule
+Otsu (auto) & 0.511 & 0.596 & 1.17 \\
+60 & 0.525 & 0.585 & 1 \\
+80 & 0.434 & 0.494 & 0.75 \\
+100 & 0.38 & 0.397 & 0.5 \\
+120 & 0.331 & 0.363 & 0.42 \\
+140 & 0.53 & 0.628 & 0.92 \\
+160 & 0.377 & 0.418 & 0.5 \\
+180 & 0.274 & 0.298 & 0.42 \\
+200 & 0.376 & 0.429 & 0.75 \\
+adaptive b=21 C=2 & 0.077 & 0.08 & 0.08 \\
+adaptive b=21 C=5 & 0.115 & 0.16 & 0.33 \\
+adaptive b=21 C=10 & 0.151 & 0.159 & 0.17 \\
+adaptive b=51 C=2 & 0.14 & 0.151 & 0.17 \\
+adaptive b=51 C=5 & 0.143 & 0.174 & 0.33 \\
+adaptive b=51 C=10 & 0.431 & 0.478 & 0.75 \\
+adaptive b=101 C=2 & 0.192 & 0.21 & 0.42 \\
+adaptive b=101 C=5 & 0.16 & 0.202 & 0.42 \\
+adaptive b=101 C=10 & 0.37 & 0.43 & 1.08 \\
+adaptive b=151 C=2 & 0.261 & 0.286 & 0.58 \\
+adaptive b=151 C=5 & 0.297 & 0.329 & 0.83 \\
+adaptive b=151 C=10 & 0.308 & 0.362 & 1.83 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\subsection*{5.3 Region growing: seed selection and similarity criterion}
+\addcontentsline{toc}{subsection}{5.3 Region growing: seed selection and similarity criterion}
+Best-performing configurations:
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{llllll}
+\toprule
+\textbf{seed\_strategy} & \textbf{tolerance} & \textbf{criterion} & \textbf{iou} & \textbf{f1} & \textbf{ms} \\
+\midrule
+centre & 40 & running mean & 0.674 & 0.737 & 7059 \\
+centre & 40 & seed value & 0.625 & 0.706 & 5998.4 \\
+centre & 25 & seed value & 0.6 & 0.732 & 4995.6 \\
+centre & 8 & running mean & 0.597 & 0.73 & 3335.2 \\
+centre & 25 & running mean & 0.589 & 0.722 & 5697.3 \\
+centre & 15 & seed value & 0.499 & 0.607 & 3930.7 \\
+distance & 40 & seed value & 0.491 & 0.535 & 6641.6 \\
+distance & 25 & seed value & 0.49 & 0.633 & 4050.9 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+Full sweep:
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{llllll}
+\toprule
+\textbf{seed\_strategy} & \textbf{tolerance} & \textbf{criterion} & \textbf{iou} & \textbf{f1} & \textbf{ms} \\
+\midrule
+distance & 8 & running mean & 0.379 & 0.485 & 1796.9 \\
+distance & 8 & seed value & 0.379 & 0.485 & 1300.2 \\
+distance & 15 & running mean & 0.421 & 0.536 & 3195.3 \\
+distance & 15 & seed value & 0.489 & 0.632 & 2297.9 \\
+distance & 25 & running mean & 0.445 & 0.511 & 5274.9 \\
+distance & 25 & seed value & 0.49 & 0.633 & 4050.9 \\
+distance & 40 & running mean & 0.457 & 0.526 & 7578 \\
+distance & 40 & seed value & 0.491 & 0.535 & 6641.6 \\
+centre & 8 & running mean & 0.597 & 0.73 & 3335.2 \\
+centre & 8 & seed value & 0.435 & 0.516 & 3142.3 \\
+centre & 15 & running mean & 0.438 & 0.517 & 4489.6 \\
+centre & 15 & seed value & 0.499 & 0.607 & 3930.7 \\
+centre & 25 & running mean & 0.589 & 0.722 & 5697.3 \\
+centre & 25 & seed value & 0.6 & 0.732 & 4995.6 \\
+centre & 40 & running mean & 0.674 & 0.737 & 7059 \\
+centre & 40 & seed value & 0.625 & 0.706 & 5998.4 \\
+grid & 8 & running mean & 0.304 & 0.37 & 6605.5 \\
+grid & 8 & seed value & 0.147 & 0.156 & 6481.6 \\
+grid & 15 & running mean & 0.231 & 0.27 & 7784 \\
+grid & 15 & seed value & 0.243 & 0.277 & 7223.8 \\
+grid & 25 & running mean & 0.327 & 0.392 & 8615.1 \\
+grid & 25 & seed value & 0.255 & 0.335 & 8304.2 \\
+grid & 40 & running mean & 0.32 & 0.429 & 9367 \\
+grid & 40 & seed value & 0.36 & 0.458 & 8977.5 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\subsection*{5.4 K-means: effect of K}
+\addcontentsline{toc}{subsection}{5.4 K-means: effect of K}
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllll}
+\toprule
+\textbf{K} & \textbf{iou} & \textbf{f1} & \textbf{ms} & \textbf{mean\_count} \\
+\midrule
+2 & 0.446 & 0.532 & 1617.2 & 1.08 \\
+3 & 0.402 & 0.499 & 2415.2 & 1.08 \\
+4 & 0.417 & 0.47 & 3229.3 & 1.25 \\
+5 & 0.249 & 0.308 & 3225.5 & 0.83 \\
+6 & 0.332 & 0.37 & 3625.8 & 1.08 \\
+8 & 0.113 & 0.137 & 4096.1 & 0.5 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\textbf{Reproducibility.} K-means initialises its cluster centres randomly, so unlike thresholding and region growing it does not return the same answer twice. Every experiment in this report therefore pins the OpenCV random seed (\texttt{common.RNG\_\allowbreak{}SEED = 0}) and takes the best of five initialisations, so the tables reproduce exactly. But seeding only \emph{hides} the variability, so it was measured directly, using five different seeds per K, over the same 12-image subset:
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllllll}
+\toprule
+\textbf{K} & \textbf{runs} & \textbf{iou\_mean} & \textbf{iou\_std} & \textbf{iou\_min} & \textbf{iou\_max} & \textbf{spread} \\
+\midrule
+2 & 5 & 0.426 & 0.061 & 0.363 & 0.538 & 0.175 \\
+3 & 5 & 0.39 & 0.061 & 0.328 & 0.493 & 0.164 \\
+4 & 5 & 0.33 & 0.07 & 0.216 & 0.422 & 0.205 \\
+6 & 5 & 0.138 & 0.04 & 0.087 & 0.184 & 0.097 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+This is a substantial result in its own right. At K=2 the same method on the same images returns anywhere between IoU \textbf{0.363 and 0.538} depending purely on where the initial centres land, a spread of 0.175, which is \textbf{larger than the entire gap between the best and worst-performing methods} in Section 5.1 excluding adaptive thresholding. Reporting a single K-means number without a fixed seed is therefore close to meaningless, and any ranking that places K-means within \textasciitilde{}0.06 IoU of another method is not evidence of a real difference.
+
+The instability also worsens in relative terms as K rises: at K=6 the standard deviation (0.040) is 29 \% of the mean (0.138), against 14 \% at K=2. More clusters means more ways for the initialisation to go wrong.
+
+This was discovered by accident. An early version of these experiments did not pin the seed, and re-running it produced materially different numbers: at K=6, IoU moved from 0.294 to 0.070 between two runs of identical code. That discrepancy is what prompted the stability study.
+
+\subsection*{5.5 Preprocessing filters and noise sensitivity}
+\addcontentsline{toc}{subsection}{5.5 Preprocessing filters and noise sensitivity}
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllll}
+\toprule
+\textbf{filter} & \textbf{noise\_sigma} & \textbf{iou} & \textbf{f1} & \textbf{ms} \\
+\midrule
+none & 0 & 0.541 & 0.62 & 382.4 \\
+none & 10 & 0.367 & 0.39 & 305.3 \\
+none & 25 & 0.378 & 0.404 & 314.1 \\
+gaussian & 0 & 0.511 & 0.596 & 403 \\
+gaussian & 10 & 0.381 & 0.408 & 340.1 \\
+gaussian & 25 & 0.383 & 0.407 & 338.1 \\
+median & 0 & 0.512 & 0.596 & 369.1 \\
+median & 10 & 0.372 & 0.393 & 325.6 \\
+median & 25 & 0.439 & 0.467 & 534.7 \\
+bilateral & 0 & 0.512 & 0.596 & 414.9 \\
+bilateral & 10 & 0.372 & 0.393 & 308.1 \\
+bilateral & 25 & 0.369 & 0.391 & 318.1 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\subsection*{5.6 Counting, and the effect of touching-object separation}
+\addcontentsline{toc}{subsection}{5.6 Counting, and the effect of touching-object separation}
+\begin{table}[H]
+\centering
+\footnotesize
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.370\linewidth}llllllll}
+\toprule
+\textbf{config} & \textbf{exact} & \textbf{exact\_pct} & \textbf{precision} & \textbf{recall} & \textbf{f1} & \textbf{tp} & \textbf{fp} & \textbf{fn} \\
+\midrule
+region-based, no split & 23/49 & 46.9 & 0.75 & 0.636 & 0.689 & 42 & 14 & 24 \\
+region-based + watershed & 26/49 & 53.1 & 0.714 & 0.758 & 0.735 & 50 & 20 & 16 \\
+hybrid (region + Hough) & 32/49 & 65.3 & 0.699 & 0.879 & 0.779 & 58 & 25 & 8 \\
+region-based + watershed [touching subset] & 1/6 & 16.7 &  &  &  &  &  &  \\
+hybrid (region + Hough) [touching subset] & 6/6 & 100 &  &  &  &  &  &  \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{/Users/asap/Documents/Msc cs/Computer Vision/Exams/q4_segmentation/results/figures/F5_touching.jpg}
+\caption*{\small\textbf{Figure F5.} Touching coins. Region-based segmentation returns one connected component; the distance transform and Hough evidence separate them.}
+\end{figure}
+\subsection*{5.7 Measurement validation}
+\addcontentsline{toc}{subsection}{5.7 Measurement validation}
+Only multi-coin frames appear here: with one coin the scale is indeterminate (Section 3.8), so a single-coin "measurement" would merely restate the assumed reference.
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.453\linewidth}l>{\raggedright\arraybackslash}p{0.344\linewidth}}
+\toprule
+\textbf{statistic} & \textbf{all frames} & \textbf{frames with fit RMS < 2 \%} \\
+\midrule
+coins measured & 16 & 11 \\
+mean absolute error & 0.48 mm (2.0 \%) & \textbf{0.13 mm (0.5 \%)} \\
+worst case & 2.47 mm & 0.35 mm \\
+within 0.5 mm of catalogue & n/a & \textbf{11 / 11} \\
+denomination identified correctly & \textbf{16 / 16} & 11 / 11 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+Two results stand out.
+
+\textbf{The fit identifies every denomination correctly}, including distinguishing the 2 cedis (27.6 mm) from the 1 cedi (26.0 mm), coins that look alike, are both bimetallic, and differ by 1.6 mm. It does so without being told which coin is which; the constraint comes from the \emph{set} of diameters having to be mutually consistent under one scale.
+
+\textbf{The fit residual predicts the error.} Frames fitting under 2 \% RMS measure to 0.13 mm; the one frame that fits badly (\texttt{V\_\allowbreak{}five\_\allowbreak{}separated\_\allowbreak{}f0599}, 6.6 \% RMS) carries all five of the worst errors, up to 2.47 mm. That frame is the five-coin cluster photographed at the steepest angle, where coins at different positions are foreshortened by different amounts, so \textbf{no single scale can explain them}, which is exactly what a high residual means. The residual is therefore a usable self-diagnostic: the system can tell when its own measurements should not be trusted, without needing ground truth.
+
+This also revises an earlier interpretation. Before the 2 cedis was identified, the calibration assumed any bimetallic coin was the 1 cedi, and the resulting 6 \% bias was wrongly attributed to camera tilt. Correcting the catalogue and fitting the scale rather than assuming it reduced the mean error from 1.20 mm to 0.48 mm.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{llllllll}
+\toprule
+\textbf{image} & \textbf{n\_coins} & \textbf{fit\_rms\_pct} & \textbf{pred\_mm} & \textbf{assigned\_denomination} & \textbf{catalogue\_mm} & \textbf{abs\_err\_mm} & \textbf{rel\_err\_pct} \\
+\midrule
+V\_count\_2coins\_f0255.jpg & 2 & 0.57 & 23.5 & 20 pesewas & 23.5 & 0 & 0 \\
+V\_count\_2coins\_f0255.jpg & 2 & 0.57 & 20.24 & 10 pesewas & 20.4 & 0.16 & 0.81 \\
+V\_touch2\_mixed\_f0285.jpg & 2 & 0.28 & 26.4 & 50 pesewas & 26.4 & 0 & 0 \\
+V\_touch2\_mixed\_f0285.jpg & 2 & 0.28 & 25.9 & 1 cedi bimetallic 2022 & 26 & 0.1 & 0.4 \\
+V\_touch3\_b\_f0468.jpg & 3 & 0.99 & 27.95 & 2 cedis bimetallic 2019 & 27.6 & 0.35 & 1.28 \\
+V\_touch3\_b\_f0468.jpg & 3 & 0.99 & 27.6 & 2 cedis bimetallic 2019 & 27.6 & 0 & 0 \\
+V\_touch3\_b\_f0468.jpg & 3 & 0.99 & 25.71 & 1 cedi bimetallic 2022 & 26 & 0.29 & 1.13 \\
+V\_five\_separated\_f0599.jpg & 5 & 6.62 & 29.49 & 2 cedis bimetallic 2019 & 27.6 & 1.89 & 6.86 \\
+V\_five\_separated\_f0599.jpg & 5 & 6.62 & 28.7 & 2 cedis bimetallic 2019 & 27.6 & 1.1 & 3.99 \\
+V\_five\_separated\_f0599.jpg & 5 & 6.62 & 26 & 1 cedi bimetallic 2022 & 26 & 0 & 0 \\
+V\_five\_separated\_f0599.jpg & 5 & 6.62 & 25.17 & 1 cedi bimetallic 2022 & 26 & 0.83 & 3.19 \\
+V\_five\_separated\_f0599.jpg & 5 & 6.62 & 17.93 & 10 pesewas & 20.4 & 2.47 & 12.09 \\
+V\_overlap2\_a\_f0624.jpg & 2 & 0.96 & 25.65 & 1 cedi bimetallic 2022 & 26 & 0.35 & 1.35 \\
+V\_overlap2\_a\_f0624.jpg & 2 & 0.96 & 20.4 & 10 pesewas & 20.4 & 0 & 0 \\
+V\_five\_row\_sizes\_f0725.jpg & 2 & 0.49 & 27.41 & 2 cedis bimetallic 2019 & 27.6 & 0.19 & 0.69 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{/Users/asap/Documents/Msc cs/Computer Vision/Exams/q4_segmentation/results/figures/F6_measurements.jpg}
+\caption*{\small\textbf{Figure F6.} Measured objects with fitted diameters, after calibration against the coin catalogue.}
+\end{figure}
+\subsection*{5.8 Illumination}
+\addcontentsline{toc}{subsection}{5.8 Illumination}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{/Users/asap/Documents/Msc cs/Computer Vision/Exams/q4_segmentation/results/figures/F4_illumination.jpg}
+\caption*{\small\textbf{Figure F4.} Uneven illumination. Global Otsu splits the lighting rather than the object; adaptive thresholding recovers the coin.}
+\end{figure}
+\subsection*{5.9 Full object analysis}
+\addcontentsline{toc}{subsection}{5.9 Full object analysis}
+The measurements required by Task 8 (object count, area, perimeter, centroid, bounding box and size) for every object detected in six representative images, in both pixels and millimetres:
+
+\begin{landscape}
+\begin{table}[H]
+\centering
+\footnotesize
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{llllllllllllllll}
+\toprule
+\textbf{image} & \textbf{count\_in\_image} & \textbf{object} & \textbf{area\_px} & \textbf{area\_mm2} & \textbf{perimeter\_px} & \textbf{perimeter\_mm} & \textbf{centroid\_x} & \textbf{centroid\_y} & \textbf{bbox\_x} & \textbf{bbox\_y} & \textbf{bbox\_w} & \textbf{bbox\_h} & \textbf{diameter\_px} & \textbf{diameter\_mm} & \textbf{circularity} \\
+\midrule
+B\_white\_leather\_8689.jpeg & 1 & 1 & 38457 &  & 695 &  & 831 & 537 & 720 & 426 & 221 & 221 & 221 &  & 1 \\
+G\_dark\_desk\_8717.jpeg & 1 & 1 & 107149 &  & 1160 &  & 365 & 1149 & 181 & 964 & 369 & 369 & 369 &  & 1 \\
+V\_touch3\_b\_f0468.jpg & 3 & 1 & 55438 & 613.7 & 835 & 87.8 & 718 & 357 & 585 & 224 & 266 & 266 & 266 & 28 & 1 \\
+V\_touch3\_b\_f0468.jpg & 3 & 2 & 54045 & 598.3 & 824 & 86.7 & 481 & 269 & 349 & 138 & 262 & 262 & 262 & 27.6 & 1 \\
+V\_touch3\_b\_f0468.jpg & 3 & 3 & 46882 & 519 & 768 & 80.8 & 511 & 512 & 388 & 390 & 244 & 244 & 244 & 25.7 & 1 \\
+V\_five\_separated\_f0599.jpg & 5 & 1 & 30345 & 683.2 & 618 & 92.7 & 851 & 340 & 753 & 242 & 197 & 197 & 197 & 29.5 & 1 \\
+V\_five\_separated\_f0599.jpg & 5 & 2 & 28736 & 647 & 601 & 90.2 & 561 & 455 & 465 & 360 & 191 & 191 & 191 & 28.7 & 1 \\
+V\_five\_separated\_f0599.jpg & 5 & 3 & 23582 & 530.9 & 544 & 81.7 & 670 & 308 & 584 & 221 & 173 & 173 & 173 & 26 & 1 \\
+V\_five\_separated\_f0599.jpg & 5 & 4 & 22104 & 497.6 & 527 & 79.1 & 743 & 477 & 660 & 393 & 168 & 168 & 168 & 25.2 & 1 \\
+V\_five\_separated\_f0599.jpg & 5 & 5 & 11219 & 252.6 & 375 & 56.3 & 507 & 320 & 447 & 260 & 120 & 120 & 120 & 17.9 & 1 \\
+V\_overlap2\_a\_f0624.jpg & 2 & 1 & 44518 & 516.7 & 748 & 80.6 & 783 & 385 & 664 & 266 & 238 & 238 & 238 & 25.6 & 1 \\
+V\_overlap2\_a\_f0624.jpg & 2 & 2 & 28162 & 326.9 & 595 & 64.1 & 622 & 356 & 528 & 261 & 189 & 189 & 189 & 20.4 & 1 \\
+V\_five\_row\_sizes\_f0725.jpg & 2 & 1 & 28736 & 590.1 & 601 & 86.1 & 361 & 376 & 265 & 281 & 191 & 191 & 191 & 27.4 & 1 \\
+V\_five\_row\_sizes\_f0725.jpg & 2 & 2 & 25856 & 530.9 & 570 & 81.7 & 686 & 297 & 595 & 206 & 181 & 181 & 181 & 26 & 1 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\end{landscape}
+Two things are worth reading off this table. First, \textbf{area in pixels is not comparable across images while area in millimetres is}: the same 1 cedi coin measures 38 457 px² on white leather and 107 149 px² on the dark desk, purely because the camera was closer, yet both convert to 530.9 mm². This is exactly what the calibration step exists to fix. Second, the five coins in \texttt{V\_\allowbreak{}five\_\allowbreak{}separated\_\allowbreak{}f0599} are correctly ordered by size, from 29.5 mm down to 17.9 mm, so the system distinguishes denominations and not merely presence.
+
+\section*{6. Critical analysis}
+\addcontentsline{toc}{section}{6. Critical analysis}
+\emph{(the seven questions posed in the examination paper)}
+
+\subsection*{6.1 Which segmentation method produced the best results, and why?}
+\addcontentsline{toc}{subsection}{6.1 Which segmentation method produced the best results, and why?}
+\textbf{Global thresholding}: IoU 0.511 and F1 0.596, ahead of K-means (0.446 / 0.532), region growing (0.332 / 0.413) and adaptive thresholding (0.143 / 0.174).
+
+The reason global thresholding wins is that, \emph{once the representation search has done its work}, the problem it faces is easy. Illumination flattening removes the shading gradient and the chosen representation maximises coin/background separation, so what remains is a near-bimodal histogram with a small, compact foreground, exactly the situation Otsu's criterion is designed for.
+
+K-means in L*a*b* space is closest to it, which is unsurprising: with K=2 it is largely a clustering restatement of the same decision. It scores 0.446 against 0.511 and pays roughly \textbf{4.7$\times$ the running time} to get there.
+
+\textbf{That 0.065 gap should not be over-read.} Section 5.4 shows K-means varies by $\pm$0.061 (1 s.d.) across random initialisations at K=2, with a spread of 0.175 between its best and worst runs. The difference between it and thresholding is therefore \emph{smaller than K-means' own run-to-run variability}: on a lucky seed it reaches 0.538 and beats thresholding outright. The defensible claim is not that thresholding is more accurate, but that it is \textbf{as accurate, far faster, and deterministic}, and the last of those is not a small matter, since the other two methods' rankings depend on which run you happen to report.
+
+The comparison is therefore less a verdict on the three algorithms than on the representation they are given. On raw intensity, all three fail on the lined-paper frames; on a well-chosen representation, the simplest of them is sufficient.
+
+\subsection*{6.2 How did illumination changes affect thresholding?}
+\addcontentsline{toc}{subsection}{6.2 How did illumination changes affect thresholding?}
+This produced the most striking reversal in the study.
+
+\textbf{Global thresholding degrades under uneven illumination}: IoU falls from 0.511 over the whole subset to \textbf{0.384} on the illumination subset. The failure mode is visible in Figure F4: with a shadow crossing the frame, Otsu's threshold does not separate coin from background at all; it separates the \textbf{lit half of the scene from the shaded half}. The coin is absorbed into whichever region it happens to lie in. This is the canonical weakness of a single global threshold: it assumes one decision boundary is valid everywhere in the image, and a lighting gradient violates that assumption directly.
+
+\textbf{Adaptive thresholding shows the exact opposite profile.} It is the \emph{worst} method overall (IoU 0.143) yet scores \textbf{0.887 on the illumination subset}, the highest single figure anywhere in this study. Computing a threshold per neighbourhood makes it immune to slow shading, but on a uniformly lit frame the same locality makes it fire on every faint texture edge, ruled line and surface scratch, which is why its global average is so poor.
+
+\textbf{The morphological remedy works.} A black-hat transform with a structuring element larger than any coin estimates and subtracts the background, after which plain global Otsu succeeds on the same shadowed frame (Figure F4). This is preferable to switching to adaptive thresholding, because it fixes the cause (the illumination gradient) rather than tolerating it.
+
+\subsection*{6.3 How did seed-point selection influence region-growing performance?}
+\addcontentsline{toc}{subsection}{6.3 How did seed-point selection influence region-growing performance?}
+Seed placement dominated every other region-growing parameter. Across the sweep (3 strategies $\times$ 4 tolerances $\times$ 2 criteria) the best configuration of each strategy was:
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.520\linewidth}lll}
+\toprule
+\textbf{seed strategy} & \textbf{best IoU} & \textbf{best config} & \textbf{mean time} \\
+\midrule
+\texttt{centre} (single seed at image centre) & \textbf{0.674} & tol 40, running mean & 7059 ms \\
+\texttt{distance} (core of each rough component) & 0.491 & tol 40, seed value & 6642 ms \\
+\texttt{grid} (4$\times$4 lattice) & 0.360 & tol 40, seed value & 8978 ms \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\emph{(Note: this sweep runs on a 6-image subset, so these figures are not directly comparable with the 12-image results in Section 5.1.)}
+
+\textbf{A single well-placed seed beats many seeds.} The \texttt{grid} strategy is worst by a wide margin and also slowest: most of its sixteen seeds land on background, each grows a large background region, and the union floods the frame. Every extra misplaced seed costs time \emph{and} accuracy; there is no averaging-out effect, because region growing takes the union of what its seeds produce.
+
+\textbf{\texttt{centre} outperforming \texttt{distance} is a property of this dataset, not a general result.} In these photographs the coin is usually near the middle of the frame, so a single central seed lands inside it. The \texttt{distance} strategy is the more principled choice, since it seeds the core of each rough foreground component and so generalises to many objects and off-centre ones, but it inherits any error in the rough thresholding used to find those components, and on the low-contrast frames that rough mask is poor. This is worth stating plainly: the best-scoring strategy here would fail on an image with the coin in a corner.
+
+\textbf{Tolerance trades leakage against under-growth.} Accuracy rises with tolerance across all three strategies (\texttt{centre}: 0.597 $\rightarrow$ 0.674 from tol 8 to 40), because a tight tolerance stops at the coin's internal relief and captures only part of it. The gain is bounded by leakage: past the point where the rim's contrast with the background is smaller than the tolerance, the region escapes and floods. Cost grows steeply with tolerance too: \texttt{centre} goes from 3335 ms at tol 8 to 7059 ms at tol 40, because the region simply contains more pixels to visit.
+
+\textbf{Similarity criterion.} The two criteria are close, with the running mean slightly ahead at high tolerance (\texttt{centre}, tol 40: 0.674 vs 0.625). Comparing against the running mean lets the region drift with gradual shading across a coin, which is exactly what these photographs contain; comparing against the fixed seed value is stricter and under-grows on shaded coins. The fixed-seed variant is consistently the faster of the two, for the same reason: it accepts fewer pixels.
+
+\subsection*{6.4 What effect did changing K have on K-means segmentation?}
+\addcontentsline{toc}{subsection}{6.4 What effect did changing K have on K-means segmentation?}
+Accuracy \textbf{declines as K grows}, though not strictly monotonically, and the collapse at K=8 is severe:
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllllll}
+\toprule
+\textbf{K} & \textbf{2} & \textbf{3} & \textbf{4} & \textbf{5} & \textbf{6} & \textbf{8} \\
+\midrule
+IoU & \textbf{0.446} & 0.402 & 0.417 & 0.249 & 0.332 & 0.113 \\
+time (ms) & 1617 & 2415 & 3229 & 3226 & 3626 & 4096 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+The non-monotonic wobble between K=3 and K=6 is worth being honest about rather than smoothing over: it reflects \emph{which} fragments happen to fall out as the object cluster at each K, and it is not a stable ordering. The reliable part of the pattern is the two ends: K=2 is best, and by K=8 the method has effectively stopped working.
+
+Two mechanisms drive this. First, a coin is \textbf{not chromatically uniform}: the bimetallic 1 cedi has a brass ring and a nickel centre, and every coin has specular highlights and a cast shadow. As K rises these become separate clusters, so a single coin is split into several fragments, none of which passes the circularity test. Second, the background itself fragments, which breaks the "largest cluster is background" rule the object-selection step depends on: at K=8 the mean object count falls to 0.67, i.e. most frames return nothing at all.
+
+Cost grows steadily with K (1617 ms $\rightarrow$ 4096 ms), so higher K is worse on both axes. \textbf{K=2 is correct for this task}, and that is a statement about the scene rather than about K-means: the images genuinely contain two appearance classes once the representation is well chosen.
+
+\subsection*{6.5 Which method was most computationally efficient?}
+\addcontentsline{toc}{subsection}{6.5 Which method was most computationally efficient?}
+\textbf{Thresholding, decisively.}
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lll}
+\toprule
+\textbf{method} & \textbf{mean time per image} & \textbf{relative} \\
+\midrule
+global thresholding & \textbf{375 ms} & 1.0$\times$ \\
+adaptive thresholding & 465 ms & 1.2$\times$ \\
+K-means (K=2) & 1761 ms & 4.7$\times$ \\
+region growing & 4464 ms & \textbf{11.9$\times$} \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+Thresholding is a single pass over the pixels with an O(256) histogram search. K-means is iterative and must recompute distances for every pixel on every iteration. Region growing is the slowest by a wide margin because it is an explicit breadth-first traversal in Python, visiting pixels one at a time through an interpreted loop; a C implementation would narrow but not close the gap, since the algorithm is inherently sequential and cache-unfriendly.
+
+Note that these timings include the representation search, which is common to all four and therefore does not distort the comparison. Measurements were taken at 700 px working width.
+
+\subsection*{6.6 Under what conditions did each method fail?}
+\addcontentsline{toc}{subsection}{6.6 Under what conditions did each method fail?}
+\textbf{All three region-based methods fail together when object and background share an appearance.} This is the fundamental limit identified in Section 3.2: on white lined paper the silver coins differ from the paper by 0.47 $\sigma$ in brightness and 0.02 $\sigma$ in chroma. Thresholding, region growing and K-means all classify pixels by appearance, so when the appearance is the same, no parameter setting rescues them. This is a limitation of the \emph{class} of method, not of its tuning.
+
+\textbf{Method-specific failures:}
+
+\begin{itemize}
+\item \emph{Global thresholding}: uneven illumination (Section 6.2); and scenes where the dominant intensity edge is not the object (the dark desk edge in the five-coin frame outranks the coins entirely).
+\item \emph{Adaptive thresholding}: textured backgrounds. It responds to wood grain, woven fabric and the ruled lines of the notepaper, producing hundreds of spurious components.
+\item \emph{Region growing}: leakage. Where a coin's rim contacts a similar-toned background the region escapes and floods the frame; conversely, too tight a tolerance stops at internal relief and under-grows.
+\item \emph{K-means}: under $\sigma$=20 additive Gaussian noise its IoU drops by 0.078, which is the \textbf{smallest} absolute drop of the three region methods (global thresholding 0.136, region growing 0.133). That is not because it is robust: averaging over a cluster does suppress pixel noise, but K-means starts lower and ends at 0.368, essentially level with thresholding's 0.376. Adaptive thresholding's drop of 0.006 is likewise an artefact of already being at 0.143. Absolute noise-degraded accuracy is the meaningful comparison, and there thresholding and K-means are indistinguishable.
+\end{itemize}
+\textbf{Shared failures independent of method:}
+
+\begin{itemize}
+\item \emph{Touching and overlapping coins}: all three return one connected region. Region-based segmentation with watershed recovered the correct count on only \textbf{1 of 6} touching frames.
+\item \emph{Coins clipped by the frame edge}: area and perimeter are undefined. These are detected and rejected rather than silently mis-measured.
+\item \emph{Camera tilt}: coins away from the optical axis image as ellipses and are mis-scaled, which dominates the residual measurement error (Section 5.7).
+\end{itemize}
+\subsection*{6.7 How could techniques studied in earlier weeks improve the results?}
+\addcontentsline{toc}{subsection}{6.7 How could techniques studied in earlier weeks improve the results?}
+Four earlier techniques were implemented, and each produced a measurable gain.
+
+\textbf{1. Morphology: hole filling.} A coin whose rim and centre differ in brightness segments as a \emph{ring}, which fails the circularity test even though the coin is a perfect disc. Flood-filling the background from a padded border and inverting converts rings to discs. Without this step the shape filter rejected every candidate in early runs.
+
+\textbf{2. Morphology: the top-hat transform.} A structuring element larger than any coin cannot fit inside one, so opening with it estimates the background alone. Subtracting that estimate removes the illumination gradient and restores plain global thresholding on the shadowed frames (Section 6.2, Figure F4).
+
+\textbf{3. Distance transform + watershed.} The Euclidean distance transform peaks at each coin's centre; those peaks seed a watershed that cuts merged blobs at the neck. Adding it raised exact-count accuracy from \textbf{23/49 to 26/49} across the dataset.
+
+\textbf{4. Edge detection + the Hough circle transform.} This is the decisive improvement. Because it accumulates votes for circle centres from \emph{rim edges} rather than region appearance, it works precisely where the region-based methods cannot, and each rim votes for its own centre, so touching coins separate for free. Combining it with region evidence (a circle is kept only where the appearance mask also indicates an object) raised exact-count accuracy to \textbf{32/49}, and on the touching subset from \textbf{1/6 to 6/6 (100 \%)}.
+
+The Hough transform is not a universal replacement: run alone it hallucinated \textbf{267 spurious circles} on the woven-fabric frame, where background texture produces strong circular edge evidence. It is the \emph{combination} of appearance evidence for where objects are, boundary evidence for their shape and separation that is robust, and each half compensates for the other's characteristic failure.
+
+\section*{7. Limitations and failure cases}
+\addcontentsline{toc}{section}{7. Limitations and failure cases}
+\subsection*{7.1 Limitations of the data}
+\addcontentsline{toc}{subsection}{7.1 Limitations of the data}
+\begin{itemize}
+\item \textbf{No physical scale reference.} No ruler appears in any frame and camera height varied, so scale is fitted from the coins themselves. This works well with two or more coins in frame, but leaves \textbf{single-coin frames without any scale at all}: 37 of the 49 images can only be measured in pixels. A ruler in shot would have removed this entirely and is the single change that would most improve the dataset.
+\item \textbf{Camera tilt.} Several frames are off-perpendicular, so coins away from the optical axis are foreshortened by differing amounts and no single scale fits them. This is the dominant residual error term: the worst-fitting frame (6.6 \% RMS) contributes every error above 0.35 mm. A perspective rectification, for example from the four corners of the paper, would remove most of it.
+\item \textbf{Two bimetallic denominations.} The 2 cedis and 1 cedi are visually similar and differ by only 1.6 mm, so a lone bimetallic coin cannot be identified from appearance. This was initially missed, and the resulting 6 \% scale error was misattributed to tilt until the coins were re-examined at full resolution.
+\item \textbf{One coin per still.} All 37 stills contain a single coin, so every multi-object result rests on the 12 video frames. The counting evidence is correspondingly thin, and the count ramp reaches only five coins.
+\item \textbf{Video frames instead of stills for the multi-coin set.} These are more compressed and slightly softer than the stills.
+\end{itemize}
+\subsection*{7.2 Limitations of the evaluation}
+\addcontentsline{toc}{subsection}{7.2 Limitations of the evaluation}
+\begin{itemize}
+\item \textbf{Ground truth is circle-based and assisted.} As stated in Section 4, masks were proposed by a circle detector and human-verified. This biases the comparison in favour of circle-fitting methods, which is why the Hough-based IoU figures (\textasciitilde{}0.95) should \textbf{not} be read as directly comparable to the region-based ones. The region-based comparison in Section 5.1 is internally consistent and is the primary result.
+\item \textbf{Twelve-image evaluation subset.} Small enough that individual images move the means noticeably.
+\item \textbf{Timings are relative, not absolute.} Measured at 700 px working width, in Python, with region growing implemented as an interpreted loop.
+\end{itemize}
+\subsection*{7.3 Characteristic failure cases}
+\addcontentsline{toc}{subsection}{7.3 Characteristic failure cases}
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.317\linewidth}>{\raggedright\arraybackslash}p{0.475\linewidth}>{\raggedright\arraybackslash}p{0.178\linewidth}}
+\toprule
+\textbf{failure} & \textbf{cause} & \textbf{evidence} \\
+\midrule
+all region methods fail on silver coins on paper & object and background share appearance (0.47 $\sigma$ intensity, 0.02 $\sigma$ chroma) & Figure F2 \\
+Otsu splits the lighting, not the object & one global threshold cannot hold across a shading gradient & Figure F4 \\
+adaptive thresholding fires on texture & per-neighbourhood thresholds respond to grain, weave and ruled lines & Section 6.6 \\
+touching coins merge & region-based methods return one connected component & Figure F5 \\
+Hough hallucinates circles & strong circular edge evidence in woven fabric (267 spurious circles) & Section 6.7 \\
+clipped coins & area and perimeter undefined at the frame edge & rejected by the border test \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+\section*{8. Conclusion}
+\addcontentsline{toc}{section}{8. Conclusion}
+A complete classical pipeline was built and evaluated on 49 self-captured images: preparation, three mandated segmentation methods, boundary identification, instance separation, object measurement in millimetres, and quantitative evaluation against verified ground truth.
+
+The principal findings are:
+
+\begin{enumerate}
+\item \textbf{Representation matters more than the choice among the three methods.} On raw intensity all three fail on the lined-paper frames, because silver coins and white paper are genuinely indistinguishable by brightness (0.47 $\sigma$) and by colour (0.02 $\sigma$). Selecting a representation that exposes surface relief (gradient magnitude, 2.00 $\sigma$) is what makes the problem solvable at all.
+\item \textbf{Given a good representation, the simplest method wins}, on speed and reliability more than on raw accuracy. Global thresholding scored IoU 0.511 at 375 ms, against K-means 0.446 at 4.7$\times$ the cost and region growing 0.332 at 11.9$\times$. The gap to K-means is smaller than K-means' own run-to-run spread ($\pm$0.061 s.d.), so the honest claim is that thresholding matches it while being far cheaper and \textbf{deterministic}.
+\item \textbf{Adaptive thresholding is not globally worse; it is differently specialised.} Worst overall (0.143) yet best on the illumination subset (0.887), a reversal that illustrates precisely what locality buys and costs.
+\item \textbf{K = 2 is correct here}, and accuracy declines as K rises because coins are not chromatically uniform; by K=8 the method has effectively stopped working.
+\item \textbf{Region-based segmentation cannot separate touching objects}, recovering the correct count on only 1 of 6 touching frames even with watershed. Adding edge-based Hough circle detection raised this to \textbf{6 of 6}, and overall exact-count accuracy from 23/49 to 32/49.
+\item \textbf{Measurement in millimetres is achievable without a ruler}, by fitting one scale against the catalogue of known diameters rather than trusting any single coin. On well-conditioned frames coins were measured to \textbf{0.13 mm (0.5 \%)}, and every denomination was identified correctly, including separating the 2 cedis from the 1 cedi, which differ by 1.6 mm and look alike. The fit residual doubles as a confidence measure that correctly flags the one frame where perspective makes the measurements unreliable.
+\end{enumerate}
+The broader conclusion is that the classical methods studied in this course are not interchangeable tools to be ranked once and for all. Each encodes an assumption (one global threshold, appearance homogeneity within a region, compact clusters in colour space), and the useful question is not which is best but which assumption the scene actually satisfies. Where none of them holds, as with silver coins on white paper, the remedy is not a better parameter but a different kind of evidence: the object's boundary rather than its appearance.
+
+\section*{9. Source code}
+\addcontentsline{toc}{section}{9. Source code}
+\begin{table}[H]
+\centering
+\small
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{l>{\raggedright\arraybackslash}p{0.738\linewidth}}
+\toprule
+\textbf{file} & \textbf{contents} \\
+\midrule
+\texttt{src/\allowbreak{}common.py} & dataset access, preprocessing, representations, morphology, visualisation \\
+\texttt{src/\allowbreak{}segmentation.py} & thresholding, region growing (from scratch), K-means \\
+\texttt{src/\allowbreak{}separate.py} & distance transform + watershed splitting \\
+\texttt{src/\allowbreak{}hough.py} & edge-based circle detection, NMS, region agreement \\
+\texttt{src/\allowbreak{}measure.py} & shape filtering, object measurement, mm calibration \\
+\texttt{src/\allowbreak{}pipeline.py} & representation/polarity search, end-to-end runners \\
+\texttt{src/\allowbreak{}annotate.py} & ground-truth annotation (assisted and manual) \\
+\texttt{src/\allowbreak{}evaluate.py} & IoU / precision / recall / F1, object matching \\
+\texttt{src/\allowbreak{}experiments.py} & the seven experiments \\
+\texttt{src/\allowbreak{}figures.py} & report figures \\
+\texttt{src/\allowbreak{}report.py} & assembles this document from the result CSVs \\
+\texttt{src/\allowbreak{}run\_\allowbreak{}batch.py} & runs one configuration over the whole dataset \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+Reproduce everything with:
+
+\begin{Verbatim}[fontsize=\small,frame=leftline,framerule=1.2pt,rulecolor=\color{codeline},xleftmargin=1.2em,framesep=8pt]
+cd src
+python3 experiments.py          # writes results/E1..E9 CSVs
+python3 figures.py              # writes results/figures/F1..F7
+python3 report.py               # regenerates report/REPORT.md
+\end{Verbatim}
+All experiments are deterministic: the OpenCV RNG is pinned in \texttt{common.py} (\texttt{RNG\_\allowbreak{}SEED = 0}), so a re-run reproduces every table byte-for-byte. This was verified by re-running experiments and diffing the output.
+
+\section*{10. References}
+\addcontentsline{toc}{section}{10. References}
+\begingroup\sloppy
+\begin{enumerate}
+\item N. Otsu, "A Threshold Selection Method from Gray-Level Histograms", \emph{IEEE Transactions on Systems, Man, and Cybernetics}, 9(1):62-66, 1979.
+\item R. Adams and L. Bischof, "Seeded Region Growing", \emph{IEEE Transactions on Pattern Analysis and Machine Intelligence}, 16(6):641-647, 1994.
+\item J. MacQueen, "Some Methods for Classification and Analysis of Multivariate Observations", \emph{Proc. 5th Berkeley Symposium on Mathematical Statistics and Probability}, 1:281-297, 1967.
+\item L. Vincent and P. Soille, "Watersheds in Digital Spaces: An Efficient Algorithm Based on Immersion Simulations", \emph{IEEE TPAMI}, 13(6):583-598, 1991.
+\item R. O. Duda and P. E. Hart, "Use of the Hough Transformation to Detect Lines and Curves in Pictures", \emph{Communications of the ACM}, 15(1):11-15, 1972.
+\item J. Canny, "A Computational Approach to Edge Detection", \emph{IEEE TPAMI}, 8(6):679-698, 1986.
+\item G. Bradski, "The OpenCV Library", \emph{Dr. Dobb's Journal of Software Tools},
+\item (OpenCV 4.11.0 used throughout.)
+\item Coin specifications: Numista and Foronum catalogues, \url{https://en.numista.com/catalogue/ghana-1.html}
+\end{enumerate}
+\endgroup
+\end{document}

@@ -1,0 +1,6 @@
+config,exact,exact_pct,precision,recall,f1,tp,fp,fn
+"region-based, no split",23/49,46.9,0.75,0.6363636363636364,0.6885245901639345,42,14,24
+region-based + watershed,26/49,53.1,0.7142857142857143,0.7575757575757576,0.7352941176470589,50,20,16
+hybrid (region + Hough),32/49,65.3,0.6987951807228916,0.8787878787878788,0.778523489932886,58,25,8
+region-based + watershed [touching subset],1/6,16.7,,,,,,
+hybrid (region + Hough) [touching subset],6/6,100.0,,,,,,
