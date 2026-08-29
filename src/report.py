@@ -61,10 +61,49 @@ def dataset_summary():
     return '\n'.join(lines) + '\n'
 
 
+# The implementation files, in the order the pipeline uses them. The three
+# document-build scripts (make_tex/make_docx/make_pdf) are not listed: they
+# typeset this report rather than implement the vision system.
+CODE_FILES = [
+    ('common.py', 'dataset access, preprocessing, representations, morphology'),
+    ('segmentation.py', 'thresholding, region growing (from scratch), K-means'),
+    ('separate.py', 'distance transform + watershed splitting'),
+    ('hough.py', 'edge-based circle detection, NMS, region agreement'),
+    ('measure.py', 'shape filtering, measurement, millimetre calibration'),
+    ('pipeline.py', 'representation/polarity search, end-to-end runners'),
+    ('annotate.py', 'ground-truth annotation (assisted and manual)'),
+    ('evaluate.py', 'IoU / precision / recall / F1, object matching'),
+    ('experiments.py', 'the nine experiments'),
+    ('figures.py', 'report figures'),
+    ('report.py', 'assembles this document from the result CSVs'),
+    ('run_batch.py', 'runs one configuration over the whole dataset'),
+]
+
+
+def code_appendix():
+    """Full listing of every implementation file, for the printed report."""
+    here = os.path.dirname(__file__)
+    out, total = [], 0
+    for name, what in CODE_FILES:
+        src = open(os.path.join(here, name)).read().rstrip('\n')
+        total += src.count('\n') + 1
+        out.append(f'### `src/{name}`')
+        out.append('')
+        out.append(f'{what}.')
+        out.append('')
+        out.append('```python')
+        out.append(src)
+        out.append('```')
+        out.append('')
+    return f'The complete implementation follows: {len(CODE_FILES)} files, ' \
+           f'{total} lines.\n\n' + '\n'.join(out)
+
+
 if __name__ == '__main__':
     tmpl = open(os.path.join(os.path.dirname(__file__), 'report_template.md')).read()
     txt = tmpl
     txt = txt.replace('{{DATASET}}', dataset_summary())
+    txt = txt.replace('{{CODE}}', code_appendix())
     txt = txt.replace('{{E1}}', table('E1_three_methods.csv'))
     txt = txt.replace('{{E2}}', table('E2_threshold_sweep.csv'))
     txt = txt.replace('{{E3_BEST}}', table('E3_region_growing.csv', sort_by='iou', limit=8))

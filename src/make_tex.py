@@ -123,11 +123,27 @@ def emit_table(block, out):
     widths = [max(len(r[k]) for r in [hdr] + body) or 1 for k in range(ncol)]
     spec = colspec(widths)
 
-    tab = [r'\begin{tabular}{' + spec + '}', r'\toprule']
-    tab.append(' & '.join(r'\textbf{%s}' % inline(h) for h in hdr) + r' \\')
-    tab.append(r'\midrule')
-    for r in body:
-        tab.append(' & '.join(inline(c) for c in r) + r' \\')
+    head = ' & '.join(r'\textbf{%s}' % inline(h) for h in hdr) + r' \\'
+    rows = [' & '.join(inline(c) for c in r) + r' \\' for r in body]
+
+    # A tabular cannot break across pages: a long one silently runs off the
+    # bottom edge. Anything tall enough to risk that becomes a longtable.
+    if len(body) > 18:
+        out.append(r'\begin{center}')
+        out.append(r'\footnotesize' if ncol > 7 else r'\small')
+        out += [r'\begin{longtable}{' + spec + '}',
+                r'\toprule', head, r'\midrule', r'\endfirsthead',
+                r'\toprule', head, r'\midrule', r'\endhead',
+                r'\midrule',
+                r'\multicolumn{%d}{r}{\itshape continued on next page}\\' % ncol,
+                r'\endfoot', r'\bottomrule', r'\endlastfoot']
+        out += rows
+        out.append(r'\end{longtable}')
+        out.append(r'\end{center}')
+        return
+
+    tab = [r'\begin{tabular}{' + spec + '}', r'\toprule', head, r'\midrule']
+    tab += rows
     tab += [r'\bottomrule', r'\end{tabular}']
 
     # A table far wider than the text block would be shrunk to unreadable size,
@@ -185,15 +201,23 @@ def convert(md):
         ln = lines[i]
 
         if ln.startswith('```'):
+            lang = ln[3:].strip()
             i += 1
             buf = []
             while i < len(lines) and not lines[i].startswith('```'):
                 buf.append(lines[i]); i += 1
-            out.append(r'\begin{Verbatim}[fontsize=\small,frame=leftline,'
-                       r'framerule=1.2pt,rulecolor=\color{codeline},xleftmargin=1.2em,'
-                       r'framesep=8pt]')
-            out += buf
-            out.append(r'\end{Verbatim}')
+            if lang == 'python':
+                # listings, not fancyvrb: the appendix files run to hundreds of
+                # lines and must break across pages and wrap long lines.
+                out.append(r'\begin{lstlisting}[style=pycode]')
+                out += buf
+                out.append(r'\end{lstlisting}')
+            else:
+                out.append(r'\begin{Verbatim}[fontsize=\small,frame=leftline,'
+                           r'framerule=1.2pt,rulecolor=\color{codeline},'
+                           r'xleftmargin=1.2em,framesep=8pt]')
+                out += buf
+                out.append(r'\end{Verbatim}')
             i += 1; continue
 
         m = re.match(r'!\[([^\]]*)\]\(([^)]+)\)', ln.strip())
@@ -201,9 +225,9 @@ def convert(md):
             alt, src = m.group(1), m.group(2)
             path = (MD.parent / src).resolve()
             label, cap = CAPTIONS.get(alt, ('', alt))
-            out += [r'\begin{figure}[H]', r'\centering',
+            out += [r'\begin{figure}[htbp]', r'\centering',
                     r'\includegraphics[width=\linewidth,'
-                    r'height=0.55\textheight,keepaspectratio]{%s}' % path.as_posix(),
+                    r'height=0.46\textheight,keepaspectratio]{%s}' % path.as_posix(),
                     r'\caption*{\small\textbf{Figure %s.} %s}' % (label, esc(cap)),
                     r'\end{figure}']
             i += 1; continue
@@ -284,10 +308,21 @@ PREAMBLE = r"""\documentclass[11pt,a4paper]{article}
 \usepackage[a4paper,margin=2.4cm,top=2.6cm,bottom=2.6cm]{geometry}
 \usepackage{microtype}
 \usepackage{booktabs}
+\usepackage{longtable}
 \usepackage{array}
 \usepackage{graphicx}
 \usepackage{float}
+% Figures float to the top/bottom of a nearby page rather than being pinned
+% exactly in place, which otherwise leaves the bottom half of a page blank
+% whenever the next figure will not fit. placeins keeps them in their section.
+\usepackage[section]{placeins}
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.7}
+\renewcommand{\textfraction}{0.12}
+\renewcommand{\floatpagefraction}{0.7}
 \usepackage{fancyvrb}
+\usepackage{upquote}
+\usepackage{listings}
 \usepackage{xcolor}
 \usepackage[most]{tcolorbox}
 \usepackage[font=small,labelfont=bf]{caption}
@@ -299,6 +334,23 @@ PREAMBLE = r"""\documentclass[11pt,a4paper]{article}
 \usepackage{pdflscape}
 
 \definecolor{codeline}{gray}{0.55}
+% Style for the source-code appendix: numbered, wrapped, breaks across pages.
+\lstdefinestyle{pycode}{
+  language=Python,
+  basicstyle=\ttfamily\scriptsize,
+  numbers=left, numberstyle=\tiny\color{black!45}, numbersep=8pt,
+  breaklines=true, breakatwhitespace=false,
+  % NB: a \textcolor inside postbreak breaks listings' line-breaking
+  % machinery (Missing number / Improper `at' size); keep it plain.
+  postbreak=\mbox{$\hookrightarrow$}, breakindent=12pt,
+  keywordstyle=\bfseries, commentstyle=\itshape\color{black!55},
+  stringstyle=\color{black!70},
+  showstringspaces=false, tabsize=4,
+  frame=leftline, framerule=0.8pt, rulecolor=\color{black!25},
+  xleftmargin=16pt, framexleftmargin=16pt,
+  columns=fullflexible, keepspaces=true, upquote=true,
+  aboveskip=9pt, belowskip=9pt
+}
 \definecolor{quotebg}{gray}{0.955}
 \definecolor{quoterule}{gray}{0.45}
 
